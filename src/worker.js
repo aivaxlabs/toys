@@ -1,4 +1,4 @@
-import { MAX_PDF_BYTES, extractPracticeExcerpt, examTask, normalizeExam, gradingTask, normalizeGrades } from "./practice-exam.js";
+import { MAX_PDF_BYTES, examTask, normalizeExam, gradingTask, normalizeGrades } from "./practice-exam.js";
 
 // The direct host bypasses the Cloudflare proxy timeout, so large documents don't end in HTTP 524.
 const AIVAX_API = "https://direct.inference.aivax.net/api/v1";
@@ -73,7 +73,7 @@ export default {
       if (url.pathname === "/api/segment" && request.method === "POST") return await segment(request, url);
       if (request.method === "POST" && url.pathname.startsWith("/api/practice-exam/")) {
         const action = url.pathname.slice("/api/practice-exam/".length);
-        if (["read-pdf", "generate", "grade"].includes(action)) return await practiceExam(request, url, action);
+        if (["generate", "grade"].includes(action)) return await practiceExam(request, url, action);
       }
       if (url.pathname === "/api/images/generate" && request.method === "POST") return await generateImages(request, url);
       if (url.pathname === "/api/images/file" && request.method === "GET") return await imageFile(request, url);
@@ -274,20 +274,41 @@ async function segment(request, url) {
 async function practiceExam(request, url, action) {
   const token = readCookie(request, SESSION_COOKIE);
   if (!token) return fail("Sign in with AIVAX to use this toy.", 401);
-  if (action === "read-pdf") return readPracticePdf(request, url, token);
+  const hasPdf = request.headers.get("content-type") === "application/pdf";
+  if (hasPdf && action !== "generate") return fail("PDFs are only accepted when generating questions.", 415);
 
-  const body = await request.json().catch(() => null);
-  const task = action === "generate" ? examTask(body) : gradingTask(body);
+  let settings;
+  if (hasPdf) {
+    try {
+      settings = JSON.parse(decodeURIComponent(request.headers.get("x-exam-settings") ?? ""));
+    } catch {
+      return fail("The exam settings are invalid.", 400);
+    }
+  } else {
+    settings = await request.json().catch(() => null);
+  }
+
+  const task = action === "generate" ? examTask(settings, Number(hasPdf)) : gradingTask(settings);
   if (!task) return fail("The exam settings or answers are invalid.", 400);
+
+  const body = hasPdf ? await pdfExamBody(request, task.body) : JSON.stringify(task.body);
+  if (body instanceof Response) return body;
 
   const startedAt = Date.now();
   const response = await fetch(AIVAX_CHAT, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: task.body,
+    body,
   });
   if (response.status === 403) return fail("Sign out and sign in again to grant AIVAX Toys access to text generation.", 403);
-  if (!response.ok) return upstreamError(response, url, "AIVAX could not complete the exam request. Try again.");
+  if (!response.ok) {
+    console.error("AIVAX practice exam chat failed", { status: response.status, requestId: response.headers.get("x-request-id"), hasPdf });
+    if (response.status === 524) return fail("The model took too long. Try again with fewer questions or a shorter PDF.", 504);
+    if (hasPdf && [400, 413, 422].includes(response.status)) {
+      return fail("AIVAX could not use this PDF. Check that it opens without a password, or try fewer pages.", 422);
+    }
+    return upstreamError(response, url, "AIVAX could not complete the exam request. Try again.");
+  }
 
   const payload = await response.json().catch(() => null);
   let result;
@@ -308,10 +329,9 @@ async function practiceExam(request, url, action) {
   });
 }
 
-async function readPracticePdf(request, url, token) {
+async function pdfExamBody(request, { messages, ...options }) {
   const size = Number(request.headers.get("content-length"));
   if (size > MAX_PDF_BYTES) return fail("Each PDF must be 30 MB or smaller.", 413);
-  if (request.headers.get("content-type") !== "application/pdf") return fail("Send one PDF per request.", 415);
   if (size === 0 && !request.headers.has("content-length")) return fail("Send the PDF with its Content-Length.", 411);
   if (!Number.isSafeInteger(size) || size < 5 || !request.body) return fail("The PDF is empty or invalid.", 400);
 
@@ -333,21 +353,10 @@ async function readPracticePdf(request, url, token) {
     return fail("That file is not a readable PDF.", 400);
   }
 
-  const body = fileFetchBody({ size, stream: () => stream }, "application/pdf");
-  const call = await callAivax(token, "/web/fetch", body);
-  const item = call.data?.results?.[0];
-  if (!call.ok || !item) return upstreamError(call, url, "AIVAX could not read the PDF. For a large scan, try a shorter PDF.");
-  if (item.error) return fail("AIVAX could not read the PDF. Check that it opens without a password. For a large scan, try a shorter PDF.", 422);
-
-  const markdown = typeof item.extractedText === "string" ? item.extractedText.trim() : "";
-  if (!markdown) return fail("No readable text was found in the PDF.", 422);
-
-  return json({
-    ...extractPracticeExcerpt(markdown),
-    processingUnits: item.processingUnits,
-    elapsedMs: call.elapsedMs,
-    requestId: call.requestId,
-  });
+  const text = JSON.stringify({ type: "text", text: messages[0].content });
+  const prefix = `${JSON.stringify(options).slice(0, -1)},"messages":[{"role":"user","content":[${text},` +
+    `{"type":"file","file":{"filename":"study-material.pdf","file_data":"data:application/pdf;base64,`;
+  return base64Body({ size, stream: () => stream }, prefix, `"}}]}]}`);
 }
 
 async function generateImages(request, url) {
@@ -441,14 +450,15 @@ async function imageFile(request, url) {
   });
 }
 
-/**
- * Streams `{ contents: [dataUri], returnErrors: true }` with a known length. Building the base64 data URI
- * and its JSON as strings would hold several copies of a large file and exceed the Worker's 128 MB memory.
- */
 function fileFetchBody(file, mediaType) {
+  return base64Body(file, `{"contents":["data:${mediaType};base64,`, `"],"returnErrors":true}`);
+}
+
+// Keep the encoded JSON off the Worker's heap: holding it as a string can exceed the memory limit.
+function base64Body(file, start, end) {
   const encoder = new TextEncoder();
-  const prefix = encoder.encode(`{"contents":["data:${mediaType};base64,`);
-  const suffix = encoder.encode(`"],"returnErrors":true}`);
+  const prefix = encoder.encode(start);
+  const suffix = encoder.encode(end);
   const { readable, writable } = new FixedLengthStream(prefix.length + Math.ceil(file.size / 3) * 4 + suffix.length);
   const writer = writable.getWriter();
 

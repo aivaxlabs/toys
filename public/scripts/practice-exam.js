@@ -1,18 +1,17 @@
 const MAX_PDF_BYTES = 30 * 1024 * 1024;
-const OCR_PRICE_PER_1000 = { free: 0.15, pro: 0.05, max: 0.03, ultimate: 0.02 };
 const $ = (id) => document.getElementById(id);
 const ui = Object.fromEntries([
   "account", "account-name", "sign-in", "sign-in-button", "sign-out", "steps", "setup", "settings", "topic",
   "dropzone", "pick-files", "pdfs", "file-list", "difficulty", "format", "count", "language", "generate", "answer",
-  "exam-title", "sampled", "questions", "grade", "edit", "review", "score", "score-detail", "results", "again", "error",
-  "status", "meter",
+  "exam-title", "questions", "grade", "edit", "review", "score", "score-detail", "results", "again", "error",
+  "status", "meter", "example", "answer-progress", "answered-count",
 ].map((id) => [id, $(id)]));
 
 let account;
 let files = [];
 let exam;
 let busy = false;
-let usage = { time: 0, ocr: 0, chat: 0, missingChatCost: false };
+let usage = { time: 0, chat: 0, missingChatCost: false };
 
 function el(tag, text, className) {
   const element = document.createElement(tag);
@@ -36,7 +35,6 @@ function stage(target, focus) {
   for (const name of stages) ui[name].hidden = name !== target;
   [...ui.steps.children].forEach((step, index) => {
     const current = stages[index] === target;
-    step.classList.toggle("is-active", current);
     if (current) step.setAttribute("aria-current", "step");
     else step.removeAttribute("aria-current");
   });
@@ -53,6 +51,7 @@ function setAccount(value) {
   account = value;
   ui.account.hidden = !account;
   ui["sign-in"].hidden = Boolean(account);
+  ui.example.hidden = Boolean(account);
   ui.steps.hidden = !account;
   ui["account-name"].textContent = account?.name || account?.email || "";
   if (!account) {
@@ -62,7 +61,7 @@ function setAccount(value) {
     ui.count.min = "1";
     ui.questions.replaceChildren();
     ui.results.replaceChildren();
-    usage = { time: 0, ocr: 0, chat: 0, missingChatCost: false };
+    usage = { time: 0, chat: 0, missingChatCost: false };
     ui.meter.hidden = true;
     renderFiles();
   }
@@ -113,24 +112,16 @@ ui["sign-out"].addEventListener("click", async () => {
 
 function recordUsage(result) {
   usage.time += result.elapsedMs ?? 0;
-  if ("processingUnits" in result) usage.ocr += result.processingUnits ?? 0;
-  if ("cost" in result) {
-    if (typeof result.cost === "number") usage.chat += result.cost;
-    else usage.missingChatCost = true;
-  }
+  if (typeof result.cost === "number") usage.chat += result.cost;
+  else usage.missingChatCost = true;
 
-  const rate = OCR_PRICE_PER_1000[account?.plan?.toLowerCase()];
-  const estimate = usage.chat + usage.ocr * (rate ?? 0) / 1000;
-  const hasFullEstimate = !usage.missingChatCost && (!usage.ocr || rate != null);
-  const cost = hasFullEstimate ? `Estimated cost $${estimate.toFixed(4)}` : "See console for full cost";
-  const ocr = usage.ocr ? ` · ${usage.ocr.toLocaleString("en-US")} OCR processing units` : "";
-  ui.meter.textContent = `This session · ${cost} · ${(usage.time / 1000).toFixed(1)} s processing${ocr}`;
+  const cost = usage.missingChatCost ? "See console for full cost" : `Estimated cost $${usage.chat.toFixed(4)}`;
+  ui.meter.textContent = `This session · ${cost} · ${(usage.time / 1000).toFixed(1)} s processing`;
   ui.meter.hidden = false;
 }
 
 function renderFiles() {
-  ui["file-list"].replaceChildren(...files.map((entry) => {
-    const { file, excerpt, sampled } = entry;
+  ui["file-list"].replaceChildren(...files.map((file) => {
     const size = file.size < 1024 * 1024 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
     const name = el("span", file.name, "name");
     name.title = file.name;
@@ -138,16 +129,19 @@ function renderFiles() {
     remove.type = "button";
     remove.setAttribute("aria-label", `Remove ${file.name}`);
     remove.addEventListener("click", () => {
-      files = files.filter((item) => item !== entry);
+      files = files.filter((item) => item !== file);
       error();
       renderFiles();
       ui["pick-files"].focus();
     });
+    const icon = el("i", null, "ri-file-pdf-2-line");
+    icon.setAttribute("aria-hidden", "true");
     const row = el("li", null, "file-chip");
-    row.append(name, el("span", `${size}${excerpt ? (sampled ? " · Sampled" : " · Read") : ""}`, "small muted"), remove);
+    row.append(icon, name, el("span", size, "muted"), remove);
     return row;
   }));
   ui["file-list"].hidden = !files.length;
+  updateMinimumCount();
 }
 
 function addFiles(incoming) {
@@ -157,9 +151,9 @@ function addFiles(incoming) {
     if (!/\.pdf$/i.test(file.name)) rejected.add("Only PDF files can be added.");
     else if (!file.size) rejected.add("Empty PDFs cannot be added.");
     else if (file.size > MAX_PDF_BYTES) rejected.add("Each PDF must be 30 MB or smaller.");
-    else if (files.some((entry) => entry.file.name === file.name && entry.file.size === file.size && entry.file.lastModified === file.lastModified)) continue;
+    else if (files.some((entry) => entry.name === file.name && entry.size === file.size && entry.lastModified === file.lastModified)) continue;
     else if (files.length === 3) rejected.add("You can add up to 3 PDFs. Remove one to add another.");
-    else files.push({ file });
+    else files.push(file);
   }
   renderFiles();
   error([...rejected].join(" "));
@@ -184,10 +178,50 @@ ui.dropzone.addEventListener("drop", (event) => {
   ui.dropzone.classList.remove("is-over");
   addFiles(event.dataTransfer.files);
 });
-ui.format.addEventListener("change", () => {
-  ui.count.min = ui.format.value === "mixed" ? "2" : "1";
-  if (+ui.count.value < +ui.count.min) ui.count.value = ui.count.min;
-});
+function updateMinimumCount() {
+  const minimum = Math.max(files.length, ui.format.value === "mixed" ? 2 : 1);
+  ui.count.min = String(minimum);
+  if (ui.count.valueAsNumber < minimum) ui.count.value = String(minimum);
+}
+
+ui.format.addEventListener("change", updateMinimumCount);
+
+async function generateExam(settings) {
+  if (!files.length) {
+    status("Writing your questions…");
+    const data = await post("/api/practice-exam/generate", settings);
+    recordUsage(data);
+    return data.exam;
+  }
+
+  let title;
+  const questions = [];
+  // Each model call sees one full PDF, so three 30 MB files never share a base64 request.
+  for (const [index, file] of files.entries()) {
+    const count = Math.floor(settings.count / files.length) + Number(index < settings.count % files.length);
+    const startWithEssay = settings.format === "mixed" && questions.length % 2 === 1;
+    const batch = { ...settings, count, startWithEssay };
+    if (settings.format === "mixed" && count === 1) batch.format = startWithEssay ? "essay" : "choice";
+
+    status(`Writing questions from PDF ${index + 1} of ${files.length}: ${file.name}…`);
+    try {
+      const data = await request("/api/practice-exam/generate", {
+        method: "POST",
+        headers: { "content-type": "application/pdf", "x-exam-settings": encodeURIComponent(JSON.stringify(batch)) },
+        body: file,
+      });
+      recordUsage(data);
+      title ??= data.exam.title;
+      questions.push(...data.exam.questions);
+    } catch (cause) {
+      if (!account) throw cause;
+      throw new Error(`${file.name}: ${cause.message}`);
+    }
+  }
+
+  if (files.length > 1) title = settings.topic || (settings.language === "pt-BR" ? "Simulado" : "Practice exam");
+  return { title, questions };
+}
 
 ui.setup.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -204,31 +238,12 @@ ui.setup.addEventListener("submit", async (event) => {
   };
 
   setBusy(true);
-  let reading;
   try {
-    for (const [index, entry] of files.entries()) {
-      if (entry.excerpt) continue;
-      reading = entry.file.name;
-      status(`Reading PDF ${index + 1} of ${files.length}: ${reading}. Scans can take longer.`);
-      const data = await request("/api/practice-exam/read-pdf", {
-        method: "POST", headers: { "content-type": "application/pdf" }, body: entry.file,
-      });
-      entry.excerpt = data.excerpt;
-      entry.sampled = data.sampled;
-      recordUsage(data);
-      renderFiles();
-    }
-    reading = null;
-    status("Writing your questions…");
-    const documents = files.map(({ file, excerpt }) => ({ name: file.name.slice(0, 200).toWellFormed(), excerpt }));
-    const data = await post("/api/practice-exam/generate", { ...settings, documents });
-    recordUsage(data);
-    exam = { ...data.exam, language: settings.language };
+    exam = { ...await generateExam(settings), language: settings.language };
     renderQuestions(exam);
-    ui.sampled.hidden = !files.some((entry) => entry.sampled);
     stage("answer", ui["exam-title"]);
   } catch (cause) {
-    error(reading && account ? `${reading}: ${cause.message}` : cause.message);
+    error(cause.message);
   } finally {
     setBusy(false);
   }
@@ -239,7 +254,9 @@ function renderQuestions({ title, questions, language }) {
   ui["exam-title"].textContent = title;
   ui.questions.lang = language;
   ui.questions.replaceChildren(...questions.map((question, index) => {
-    const field = el("fieldset", null, "exam-question");
+    const card = el("div", null, "exam-question");
+    const field = el("fieldset");
+    card.append(field);
     const label = el("legend", `${index + 1}. ${question.statement}`);
     field.append(label);
     if (question.type === "essay") {
@@ -258,14 +275,28 @@ function renderQuestions({ title, questions, language }) {
         input.type = "radio";
         input.name = `q${index}`;
         input.value = number;
-        label.append(input, el("span", option));
+        const letter = el("span", "ABCD"[number], "exam-letter");
+        letter.setAttribute("aria-hidden", "true");
+        label.append(input, letter, el("span", option));
         options.append(label);
       });
       field.append(options);
     }
-    return field;
+    return card;
   }));
+  updateAnswerProgress();
 }
+
+function updateAnswerProgress() {
+  const answers = new FormData(ui.answer);
+  const total = exam.questions.length;
+  const answered = exam.questions.reduce((count, _, index) => count + Number(Boolean(answers.get(`q${index}`)?.trim())), 0);
+  ui["answer-progress"].max = total;
+  ui["answer-progress"].value = answered;
+  ui["answered-count"].textContent = `${answered} of ${total} answered`;
+}
+
+ui.questions.addEventListener("input", updateAnswerProgress);
 
 ui.answer.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -298,7 +329,7 @@ ui.answer.addEventListener("submit", async (event) => {
 });
 
 function reviewLine(label, value, language) {
-  const line = el("p", null, "exam-feedback");
+  const line = el("p");
   const text = el("span", value);
   text.lang = language;
   line.append(el("strong", `${label}: `), text);
@@ -326,14 +357,22 @@ function renderReview(answers, grades) {
     const heading = el("h3", `${index + 1}. ${question.statement}`);
     heading.lang = exam.language;
     const label = isCorrect ? "Correct" : answer == null ? "Skipped" : grade.points === 1 ? "Partly correct" : "Incorrect";
-    result.append(el("span", label, `badge ${isCorrect ? "green" : answer == null || grade.points === 1 ? "amber" : "red"}`), heading);
+    const header = el("div", null, "exam-result-header");
+    header.append(heading, el("span", label, `badge ${isCorrect ? "green" : answer == null || grade.points === 1 ? "amber" : "red"}`));
+    result.append(header);
     if (!isCorrect) {
+      const feedback = el("div", null, "exam-feedback");
       if (question.type === "choice") {
-        if (answer != null) result.append(reviewLine("Your answer", question.options[answer], exam.language));
-        result.append(reviewLine("Correct answer", question.options[question.correctOption], exam.language));
+        if (answer != null) feedback.append(reviewLine("Your answer", question.options[answer], exam.language));
+        feedback.append(reviewLine("Correct answer", question.options[question.correctOption], exam.language));
       }
-      result.append(reviewLine(grade.mistake ? "What to fix" : "Why", grade.mistake ?? question.explanation, exam.language));
-      result.append(reviewLine("Next step", grade.nextStep ?? question.nextStep, exam.language));
+      feedback.append(reviewLine(grade.mistake ? "What to fix" : "Why", grade.mistake ?? question.explanation, exam.language));
+
+      const next = el("div", null, "exam-next");
+      const instruction = el("p", grade.nextStep ?? question.nextStep);
+      instruction.lang = exam.language;
+      next.append(el("strong", "Next step"), instruction);
+      result.append(feedback, next);
     }
     return result;
   }));
