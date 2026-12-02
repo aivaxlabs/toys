@@ -1,0 +1,140 @@
+.practice-exam .exam-card {
+  display: grid;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.exam-stack {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.practice-exam fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.exam-heading {
+  margin-bottom: 0.75rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.exam-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.6rem;
+  font-weight: 500;
+}
+
+.exam-field .small { font-weight: 400; }
+
+.practice-exam :is(textarea, select, input[type="number"]) {
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.5rem;
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+
+.practice-exam textarea { resize: vertical; }
+
+.practice-exam .exam-drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: start;
+  gap: 0.5rem 0.8rem;
+  min-height: 0;
+  padding: 0.8rem;
+  cursor: default;
+}
+
+.exam-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.exam-files,
+.exam-results {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exam-files .file-chip { min-width: 0; }
+.exam-files button { min-width: 2rem; min-height: 2rem; }
+
+.exam-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.practice-exam .exam-question {
+  padding: 0.65rem 0 0.85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.exam-question legend {
+  padding: 0;
+  font-weight: 600;
+  white-space: pre-line;
+}
+
+.exam-choices { display: grid; gap: 0.35rem; }
+
+.exam-choice {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  cursor: pointer;
+  white-space: pre-line;
+}
+
+.exam-choice:has(input:checked) {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+
+.exam-choice input { margin: 0; }
+
+.exam-result {
+  display: grid;
+  justify-items: start;
+  gap: 0.35rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.exam-result h3 { font-size: 1rem; }
+.exam-feedback, .exam-status, .exam-developer { font-size: 0.9375rem; }
+.exam-feedback strong { font-weight: 600; }
+.exam-meter { text-align: center; }
+
+.exam-developer {
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 1rem;
+}
+
+.practice-exam :is(h2, textarea) { scroll-margin-top: 5rem; }
+
+@media (max-width: 640px) {
+  .exam-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

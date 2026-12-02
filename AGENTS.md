@@ -35,7 +35,7 @@
 ## Secrets and safety
 - Visitor keys (`sk-aiv-apk...`) only live in the `toys_session` cookie. Never return them in a response body, log them, or make the cookie readable by scripts: the page renders untrusted Markdown.
 - Every `/api/` route that calls AIVAX must require the session cookie and return `401` without it. Validate input before calling AIVAX.
-- Request only the OAuth permissions the toys use (`OAUTH_REQUEST.permissions`, currently `WebUtilities` and `InferenceGenerations`). Adding one forces visitors to sign in again.
+- Request only the OAuth permissions the toys use (`OAUTH_REQUEST.permissions`, currently `WebUtilities`, `InferenceGenerations` and `InferenceText`). Existing sessions must be reauthorized to use a newly requested permission.
 - Real API calls charge the signed-in account. Use a test account, prefer `curl` against `wrangler dev` with `-b "toys_session=<key>"`, and keep browser end-to-end runs to a minimum.
 
 ## Conventions

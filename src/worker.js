@@ -1,5 +1,8 @@
+import { MAX_PDF_BYTES, extractPracticeExcerpt, examTask, normalizeExam, gradingTask, normalizeGrades } from "./practice-exam.js";
+
 // The direct host bypasses the Cloudflare proxy timeout, so large documents don't end in HTTP 524.
 const AIVAX_API = "https://direct.inference.aivax.net/api/v1";
+const AIVAX_CHAT = "https://direct.inference.aivax.net/v1/chat/completions";
 
 // Account identity is only served by the main host; the direct host only exposes inference routes.
 const AIVAX_ACCOUNT_API = "https://inference.aivax.net/api/v1/accounts";
@@ -12,8 +15,8 @@ const STATE_COOKIE = "toys_oauth_state";
 // address, and requests sent from the Worker would all share the Worker's address.
 const OAUTH_REQUEST = {
   clientName: "AIVAX Toys",
-  reason: "Run the toys on toys.aivax.net: read links, images and PDFs as text, split text into chunks, and generate images. Usage is charged to this account.",
-  permissions: ["WebUtilities", "InferenceGenerations"],
+  reason: "Run the toys on toys.aivax.net: read and split text, generate images, and create and grade practice exams. Usage is charged to this account.",
+  permissions: ["WebUtilities", "InferenceGenerations", "InferenceText"],
 };
 
 // The Fetch API accepts 50 MB per item, but Workers cut outbound fetches at ~125 s (HTTP 524) and large
@@ -68,6 +71,10 @@ export default {
       if (url.pathname === "/api/auth/logout" && request.method === "POST") return signOut(url);
       if (url.pathname === "/api/convert" && request.method === "POST") return await convert(request, url);
       if (url.pathname === "/api/segment" && request.method === "POST") return await segment(request, url);
+      if (request.method === "POST" && url.pathname.startsWith("/api/practice-exam/")) {
+        const action = url.pathname.slice("/api/practice-exam/".length);
+        if (["read-pdf", "generate", "grade"].includes(action)) return await practiceExam(request, url, action);
+      }
       if (url.pathname === "/api/images/generate" && request.method === "POST") return await generateImages(request, url);
       if (url.pathname === "/api/images/file" && request.method === "GET") return await imageFile(request, url);
     } catch (error) {
@@ -264,6 +271,85 @@ async function segment(request, url) {
   });
 }
 
+async function practiceExam(request, url, action) {
+  const token = readCookie(request, SESSION_COOKIE);
+  if (!token) return fail("Sign in with AIVAX to use this toy.", 401);
+  if (action === "read-pdf") return readPracticePdf(request, url, token);
+
+  const body = await request.json().catch(() => null);
+  const task = action === "generate" ? examTask(body) : gradingTask(body);
+  if (!task) return fail("The exam settings or answers are invalid.", 400);
+
+  const startedAt = Date.now();
+  const response = await fetch(AIVAX_CHAT, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: task.body,
+  });
+  if (response.status === 403) return fail("Sign out and sign in again to grant AIVAX Toys access to text generation.", 403);
+  if (!response.ok) return upstreamError(response, url, "AIVAX could not complete the exam request. Try again.");
+
+  const payload = await response.json().catch(() => null);
+  let result;
+  try {
+    result = JSON.parse(payload?.choices?.[0]?.message?.content);
+  } catch {
+    return fail("AIVAX did not return a complete result. Try again.", 502);
+  }
+
+  const value = action === "generate" ? normalizeExam(result, task.types) : normalizeGrades(result, task.count);
+  if (!value) return fail("AIVAX returned an invalid result. Try again.", 502);
+
+  return json({
+    [action === "generate" ? "exam" : "grades"]: value,
+    elapsedMs: Date.now() - startedAt,
+    requestId: response.headers.get("x-request-id"),
+    cost: typeof payload.usage?.cost === "number" ? payload.usage.cost : null,
+  });
+}
+
+async function readPracticePdf(request, url, token) {
+  const size = Number(request.headers.get("content-length"));
+  if (size > MAX_PDF_BYTES) return fail("Each PDF must be 30 MB or smaller.", 413);
+  if (request.headers.get("content-type") !== "application/pdf") return fail("Send one PDF per request.", 415);
+  if (size === 0 && !request.headers.has("content-length")) return fail("Send the PDF with its Content-Length.", 411);
+  if (!Number.isSafeInteger(size) || size < 5 || !request.body) return fail("The PDF is empty or invalid.", 400);
+
+  // Peek at the signature without materializing the upload in the Worker's memory.
+  const [probe, stream] = request.body.tee();
+  const reader = probe.getReader();
+  const signature = new Uint8Array(5);
+  let offset = 0;
+  while (offset < signature.length) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    const part = value.subarray(0, signature.length - offset);
+    signature.set(part, offset);
+    offset += part.length;
+  }
+  void reader.cancel().catch(() => {});
+  if (new TextDecoder().decode(signature) !== "%PDF-") {
+    void stream.cancel().catch(() => {});
+    return fail("That file is not a readable PDF.", 400);
+  }
+
+  const body = fileFetchBody({ size, stream: () => stream }, "application/pdf");
+  const call = await callAivax(token, "/web/fetch", body);
+  const item = call.data?.results?.[0];
+  if (!call.ok || !item) return upstreamError(call, url, "AIVAX could not read the PDF. For a large scan, try a shorter PDF.");
+  if (item.error) return fail("AIVAX could not read the PDF. Check that it opens without a password. For a large scan, try a shorter PDF.", 422);
+
+  const markdown = typeof item.extractedText === "string" ? item.extractedText.trim() : "";
+  if (!markdown) return fail("No readable text was found in the PDF.", 422);
+
+  return json({
+    ...extractPracticeExcerpt(markdown),
+    processingUnits: item.processingUnits,
+    elapsedMs: call.elapsedMs,
+    requestId: call.requestId,
+  });
+}
+
 async function generateImages(request, url) {
   const token = readCookie(request, SESSION_COOKIE);
   if (!token) return fail("Sign in with AIVAX to use this toy.", 401);
@@ -385,7 +471,7 @@ function fileFetchBody(file, mediaType) {
     await writer.write(encoder.encode(bytesToBase64(carry)));
     await writer.write(suffix);
     await writer.close();
-  })().catch((error) => writer.abort(error));
+  })().catch((error) => writer.abort(error).catch(() => {}));
 
   return readable;
 }

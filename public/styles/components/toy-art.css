@@ -247,6 +247,27 @@
   96%, 100% { opacity: 0; }
 }
 
+.art-exam .sheet {
+  fill: var(--page-raised);
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+}
+
+.art-exam .behind { fill: var(--surface-strong); }
+
+.art-exam :is(.rule, .box, .check) {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.art-exam .check {
+  stroke: var(--ink);
+  stroke-width: 2.2;
+}
+
 .art-soon path,
 .art-soon circle {
   fill: none;

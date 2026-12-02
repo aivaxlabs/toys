@@ -29,8 +29,9 @@ Live at **[toys.aivax.net](https://toys.aivax.net)**.
 | --- | --- | --- | --- |
 | [Media → Markdown](public/media-to-markdown/) | Reads a web page link, an image (PNG, JPEG, WebP, TIFF, BMP) or a PDF, including scans, into clean Markdown, then splits it into chunks ready for a knowledge base (JSONL download). | [Fetch & OCR](https://docs.aivax.net/docs/web-foundation/fetch-and-ocr), [Text segmentation](https://docs.aivax.net/docs/rag/text-segmentation) | 10 MB per file, plus your account's [AIVAX limits](https://docs.aivax.net/docs/limits) |
 | [Image Playground](public/image-playground/) | Generates 1 to 4 images per prompt with any non-deprecated AIVAX image model (picked from a searchable list with sample images and prices), in five styles, seven aspect ratios and 1K, 2K or 4K resolution (or Auto, which leaves the size to the model), guided by up to 16 reference images (links, uploads, pasted pictures or earlier results). Keeps collections of image links, prompts and costs in the browser's IndexedDB, with download and copy. | [Image generation](https://docs.aivax.net/docs/generations/images) | 4,000-character prompts, 16 references, plus your account's [AIVAX limits](https://docs.aivax.net/docs/limits) |
+| [Practice Exam Generator](public/practice-exam/) | Builds multiple-choice, written or mixed practice exams from a topic or PDFs. Reviews mistakes with a short explanation and one actionable study step. | [Fetch & OCR](https://docs.aivax.net/docs/web-foundation/fetch-and-ocr), [structured output](https://docs.aivax.net/docs/inference/chat-completions/structured-output) with `@model-router/openai:budget` | Up to 3 PDFs, 30 MB each, and 12 questions per exam. Long documents are sampled. |
 
-Every toy requires an AIVAX account. Usage is charged to the account that signed in, through an [OAuth](https://docs.aivax.net/docs/oauth) application key limited to `WebUtilities` and `InferenceGenerations`. The cost shown on each page is an estimate based on [AIVAX's public prices](https://docs.aivax.net/docs/pricing); the exact charges are in the console.
+Every toy requires an AIVAX account. Usage is charged to the account that signed in, through an [OAuth](https://docs.aivax.net/docs/oauth) application key limited to `WebUtilities`, `InferenceGenerations` and `InferenceText`. The cost shown on each page is an estimate based on [AIVAX's public prices](https://docs.aivax.net/docs/pricing); the exact charges are in the console. If you signed in before the Practice Exam Generator was added, sign out and back in to approve text generation.
 
 ## 🧭 How it works
 
@@ -120,6 +121,20 @@ curl http://127.0.0.1:8787/api/images/generate \
 
 # Generated image bytes, for downloading and copying (the image storage sends no CORS headers)
 curl "http://127.0.0.1:8787/api/images/file?url=<generated image url>" -b "toys_session=$AIVAX_KEY" -o image.webp
+
+# Read a single PDF for a practice exam (raw PDF body, up to 30 MB)
+curl http://127.0.0.1:8787/api/practice-exam/read-pdf \
+  -b "toys_session=$AIVAX_KEY" -H "Content-Type: application/pdf" --data-binary @manual.pdf
+
+# Topic → practice exam. For PDFs, pass up to three {name, excerpt} entries in `documents`.
+curl http://127.0.0.1:8787/api/practice-exam/generate \
+  -b "toys_session=$AIVAX_KEY" -H "Content-Type: application/json" \
+  -d '{ "topic": "Cell division", "difficulty": "basic", "format": "mixed", "count": 4, "language": "en", "documents": [] }'
+
+# Grade answered essays; multiple-choice and skipped questions are scored locally in the browser.
+curl http://127.0.0.1:8787/api/practice-exam/grade \
+  -b "toys_session=$AIVAX_KEY" -H "Content-Type: application/json" \
+  -d '{ "language": "en", "essays": [{ "statement": "What separates in meiosis I?", "key": "Homologous chromosomes separate.", "answer": "Sister chromatids." }] }'
 
 # Sign out (clears the cookie; revoke the key itself in the console)
 curl -X POST http://127.0.0.1:8787/api/auth/logout

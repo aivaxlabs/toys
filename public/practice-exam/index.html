@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Practice Exam Generator — AIVAX Toys</title>
+  <meta name="description" content="Create a practice exam from a topic or up to three PDFs, then get short feedback and a next step for every mistake.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23171713'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%238cc7f5'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://api.fontshare.com">
+  <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600&f[]=sentient@400&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.6.0/fonts/remixicon.min.css">
+  <meta name="color-scheme" content="light dark">
+  <script>document.documentElement.dataset.theme = localStorage.getItem("toys.theme") ?? "system";</script>
+  <link rel="stylesheet" href="/styles/base.css">
+  <link rel="stylesheet" href="/styles/components/controls.css">
+  <link rel="stylesheet" href="/styles/pages/media-to-markdown.css">
+  <link rel="stylesheet" href="/styles/pages/practice-exam.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="/">AIVAX <span>Toys</span></a>
+      <nav class="site-nav" aria-label="Site">
+        <a href="https://docs.aivax.net/docs/getting-started" aria-label="Docs"><i class="ri-book-open-line" aria-hidden="true"></i><span class="nav-label">Docs</span></a>
+        <a href="https://github.com/aivaxlabs/toys" aria-label="Source"><i class="ri-github-line" aria-hidden="true"></i><span class="nav-label">Source</span></a>
+        <span class="theme-switch" role="group" aria-label="Theme">
+          <button type="button" value="system" title="System theme" aria-label="System theme"><i class="ri-computer-line" aria-hidden="true"></i></button>
+          <button type="button" value="light" title="Light theme" aria-label="Light theme"><i class="ri-sun-line" aria-hidden="true"></i></button>
+          <button type="button" value="dark" title="Dark theme" aria-label="Dark theme"><i class="ri-moon-line" aria-hidden="true"></i></button>
+        </span>
+        <span class="account" id="account" hidden>
+          <i class="ri-user-3-line" aria-hidden="true"></i>
+          <span class="nav-label" id="account-name"></span>
+          <button type="button" class="link-button" id="sign-out">Sign out</button>
+        </span>
+      </nav>
+    </div>
+  </header>
+
+  <main class="practice-exam">
+    <section class="toy-hero">
+      <div class="container">
+        <a class="back" href="/"><i class="ri-arrow-left-line" aria-hidden="true"></i> All toys</a>
+        <h1>Practice Exam Generator</h1>
+        <p class="lead">Turn a topic or your PDFs into a practice exam. See where you went wrong and what to study next.</p>
+      </div>
+    </section>
+
+    <section class="tool" aria-label="Practice exam">
+      <div class="container">
+        <ol class="steps" aria-label="Progress" id="steps" hidden>
+          <li class="is-active" aria-current="step"><span>1</span> Set up</li>
+          <li><span>2</span> Answer</li>
+          <li><span>3</span> Review</li>
+        </ol>
+
+        <div class="tool-card exam-card">
+          <div class="sign-in" id="sign-in" hidden>
+            <div>
+              <h2>Sign in to use this toy</h2>
+              <p class="muted">Reading PDFs, generating questions and grading written answers use your AIVAX account at <a href="https://docs.aivax.net/docs/pricing">list prices</a>.</p>
+            </div>
+            <button class="button" id="sign-in-button" type="button"><i class="ri-login-box-line" aria-hidden="true"></i> Sign in with AIVAX</button>
+            <p class="muted small">No account? <a href="https://console.aivax.net/login">Create one for free</a>, then come back.</p>
+          </div>
+
+          <form class="exam-stack" id="setup" hidden>
+            <fieldset class="exam-stack" id="settings">
+              <legend class="exam-heading">Study material</legend>
+              <label class="exam-field" for="topic">Topic <span class="muted small">Optional if you add a PDF</span></label>
+              <textarea id="topic" rows="2" maxlength="1000" placeholder="e.g. Cell division, focusing on meiosis"></textarea>
+              <div class="dropzone exam-drop" id="dropzone">
+                <button type="button" class="button secondary small" id="pick-files"><i class="ri-upload-2-line" aria-hidden="true"></i> Add PDFs</button>
+                <input type="file" id="pdfs" accept="application/pdf,.pdf" multiple hidden>
+                <small>Or drop up to 3 PDFs here · 30 MB each</small>
+              </div>
+              <ul class="exam-files" id="file-list" aria-label="Selected PDFs" hidden></ul>
+              <div class="exam-options">
+                <label class="exam-field">Difficulty
+                  <select id="difficulty"><option value="basic">Basic</option><option value="intermediate" selected>Intermediate</option><option value="advanced">Advanced</option><option value="expert">Expert</option></select>
+                </label>
+                <label class="exam-field">Question type
+                  <select id="format"><option value="choice">Multiple choice</option><option value="essay">Written answers</option><option value="mixed">Mixed</option></select>
+                </label>
+                <label class="exam-field">Questions
+                  <input type="number" id="count" min="1" max="12" value="6" required>
+                </label>
+                <label class="exam-field">Exam language
+                  <select id="language"><option value="en">English</option><option value="pt-BR">Português (Brasil)</option></select>
+                </label>
+              </div>
+            </fieldset>
+            <div class="exam-actions">
+              <button class="button" type="submit" id="generate"><i class="ri-file-list-3-line" aria-hidden="true"></i> Generate exam</button>
+            </div>
+          </form>
+
+          <form class="exam-stack" id="answer" hidden>
+            <h2 id="exam-title" tabindex="-1"></h2>
+            <p class="notice warning" id="sampled" hidden>Long PDFs were sampled across the document. Some material may not appear in the exam.</p>
+            <fieldset id="questions" class="exam-stack" aria-label="Exam questions"></fieldset>
+            <div class="exam-actions">
+              <button class="button" type="submit" id="grade">Check answers <i class="ri-arrow-right-line" aria-hidden="true"></i></button>
+              <button class="button secondary" type="button" id="edit">Change setup</button>
+            </div>
+          </form>
+
+          <section class="exam-stack" id="review" hidden aria-labelledby="score">
+            <div class="exam-score">
+              <h2 id="score" tabindex="-1"></h2>
+              <p class="muted" id="score-detail"></p>
+            </div>
+            <ol class="exam-results" id="results"></ol>
+            <div class="exam-actions"><button class="button secondary" type="button" id="again">Set up another exam</button></div>
+          </section>
+
+          <p class="notice error" id="error" role="alert" hidden></p>
+          <p class="exam-status muted" id="status" role="status">Checking your AIVAX sign-in…</p>
+        </div>
+
+        <div class="exam-meter small muted" id="meter" hidden></div>
+
+        <details class="drawer">
+          <summary><span><strong>For developers</strong><span class="muted">PDF extraction and structured output</span></span><i class="ri-arrow-down-s-line chevron" aria-hidden="true"></i></summary>
+          <div class="drawer-body exam-developer">
+            <p>Each PDF is sent separately to <a href="https://docs.aivax.net/docs/web-foundation/fetch-and-ocr">Fetch &amp; OCR</a>. The extracted text (or excerpts for long documents) is sent to <a href="https://docs.aivax.net/docs/inference/chat-completions/structured-output">Chat Completions</a> using <code>@model-router/openai:budget</code> and a JSON schema. The same model grades written answers; multiple-choice answers are scored in the browser.</p>
+            <p><a href="https://github.com/aivaxlabs/toys/tree/main/src">See the Worker source</a></p>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <span>AIVAX Toys is maintained by <a href="https://aivax.net">AIVAX</a>. Usage is billed to the AIVAX account you sign in with.</span>
+      <span><a href="https://github.com/aivaxlabs/toys">Source</a> · <a href="https://docs.aivax.net/docs/pricing">Pricing</a> · <a href="https://docs.aivax.net/docs/limits">Limits</a></span>
+    </div>
+  </footer>
+
+  <script type="module" src="/scripts/site.js"></script>
+  <script type="module" src="/scripts/practice-exam.js"></script>
+</body>
+</html>
