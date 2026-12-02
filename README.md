@@ -29,7 +29,7 @@ Live at **[toys.aivax.net](https://toys.aivax.net)**.
 | --- | --- | --- | --- |
 | [Media → Markdown](public/media-to-markdown/) | Reads a web page link, an image (PNG, JPEG, WebP, TIFF, BMP) or a PDF, including scans, into clean Markdown, then splits it into chunks ready for a knowledge base (JSONL download). | [Fetch & OCR](https://docs.aivax.net/docs/web-foundation/fetch-and-ocr), [Text segmentation](https://docs.aivax.net/docs/rag/text-segmentation) | 10 MB per file, plus your account's [AIVAX limits](https://docs.aivax.net/docs/limits) |
 | [Image Playground](public/image-playground/) | Generates 1 to 4 images per prompt with any non-deprecated AIVAX image model (picked from a searchable list with sample images and prices), in five styles, seven aspect ratios and 1K, 2K or 4K resolution (or Auto, which leaves the size to the model), guided by up to 16 reference images (links, uploads, pasted pictures or earlier results). Keeps collections of image links, prompts and costs in the browser's IndexedDB, with download and copy. | [Image generation](https://docs.aivax.net/docs/generations/images) | 4,000-character prompts, 16 references, plus your account's [AIVAX limits](https://docs.aivax.net/docs/limits) |
-| [Practice Exam Generator](public/practice-exam/) | Builds multiple-choice, written or mixed practice exams from a topic or PDFs. Reviews mistakes with a short explanation and one actionable study step. | [PDF input](https://docs.aivax.net/docs/inference/chat-completions/input-and-multimodality), [structured output](https://docs.aivax.net/docs/inference/chat-completions/structured-output) with `@model-router/openai:budget` | Up to 3 PDFs, 30 MB each, and 12 questions per exam. Each PDF is sent in its own generation request. |
+| [Practice Exam Generator](public/practice-exam/) | Builds multiple-choice, written or mixed practice exams with passages, charts and illustrations. Reviews mistakes and creates a study plan tied to specific questions. Saves recent exams and results in the current browser; source PDFs are not stored. | [PDF input](https://docs.aivax.net/docs/inference/chat-completions/input-and-multimodality), [structured output](https://docs.aivax.net/docs/inference/chat-completions/structured-output) with `@model-router/openai:budget` | Up to 3 PDFs, 30 MB each, and 12 questions per exam. Each PDF is sent in its own generation request. |
 
 Every toy requires an AIVAX account. Usage is charged to the account that signed in, through an [OAuth](https://docs.aivax.net/docs/oauth) application key limited to `WebUtilities`, `InferenceGenerations` and `InferenceText`. The cost shown on each page is an estimate based on [AIVAX's public prices](https://docs.aivax.net/docs/pricing); the exact charges are in the console. If you signed in before the Practice Exam Generator was added, sign out and back in to approve text generation.
 
@@ -137,6 +137,11 @@ curl http://127.0.0.1:8787/api/practice-exam/generate \
 curl http://127.0.0.1:8787/api/practice-exam/grade \
   -b "toys_session=$AIVAX_KEY" -H "Content-Type: application/json" \
   -d '{ "language": "en", "essays": [{ "statement": "What separates in meiosis I?", "key": "Homologous chromosomes separate.", "answer": "Sister chromatids." }] }'
+
+# Analyze the final scores and answers to produce strengths, gaps and study activities.
+curl http://127.0.0.1:8787/api/practice-exam/overview \
+  -b "toys_session=$AIVAX_KEY" -H "Content-Type: application/json" \
+  -d '{ "language": "en", "results": [{ "topic": "Meiosis", "statement": "What separates in meiosis I?", "key": "Homologous chromosomes separate.", "points": 0, "answer": "Sister chromatids", "mistake": null }] }'
 
 # Sign out (clears the cookie; revoke the key itself in the console)
 curl -X POST http://127.0.0.1:8787/api/auth/logout

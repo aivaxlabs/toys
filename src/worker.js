@@ -1,4 +1,6 @@
-import { MAX_PDF_BYTES, examTask, normalizeExam, gradingTask, normalizeGrades } from "./practice-exam.js";
+import {
+  MAX_PDF_BYTES, examTask, normalizeExam, gradingTask, normalizeGrades, overviewTask, normalizeOverview,
+} from "./practice-exam.js";
 
 // The direct host bypasses the Cloudflare proxy timeout, so large documents don't end in HTTP 524.
 const AIVAX_API = "https://direct.inference.aivax.net/api/v1";
@@ -73,7 +75,7 @@ export default {
       if (url.pathname === "/api/segment" && request.method === "POST") return await segment(request, url);
       if (request.method === "POST" && url.pathname.startsWith("/api/practice-exam/")) {
         const action = url.pathname.slice("/api/practice-exam/".length);
-        if (["generate", "grade"].includes(action)) return await practiceExam(request, url, action);
+        if (["generate", "grade", "overview"].includes(action)) return await practiceExam(request, url, action);
       }
       if (url.pathname === "/api/images/generate" && request.method === "POST") return await generateImages(request, url);
       if (url.pathname === "/api/images/file" && request.method === "GET") return await imageFile(request, url);
@@ -288,7 +290,13 @@ async function practiceExam(request, url, action) {
     settings = await request.json().catch(() => null);
   }
 
-  const task = action === "generate" ? examTask(settings, Number(hasPdf)) : gradingTask(settings);
+  const tasks = {
+    generate: { build: () => examTask(settings, Number(hasPdf)), normalize: (value, task) => normalizeExam(value, task.types), key: "exam" },
+    grade: { build: () => gradingTask(settings), normalize: (value, task) => normalizeGrades(value, task.count), key: "grades" },
+    overview: { build: () => overviewTask(settings), normalize: normalizeOverview, key: "overview" },
+  };
+  const { build, normalize, key } = tasks[action];
+  const task = build();
   if (!task) return fail("The exam settings or answers are invalid.", 400);
 
   const body = hasPdf ? await pdfExamBody(request, task.body) : JSON.stringify(task.body);
@@ -318,11 +326,11 @@ async function practiceExam(request, url, action) {
     return fail("AIVAX did not return a complete result. Try again.", 502);
   }
 
-  const value = action === "generate" ? normalizeExam(result, task.types) : normalizeGrades(result, task.count);
+  const value = normalize(result, task);
   if (!value) return fail("AIVAX returned an invalid result. Try again.", 502);
 
   return json({
-    [action === "generate" ? "exam" : "grades"]: value,
+    [key]: value,
     elapsedMs: Date.now() - startedAt,
     requestId: response.headers.get("x-request-id"),
     cost: typeof payload.usage?.cost === "number" ? payload.usage.cost : null,

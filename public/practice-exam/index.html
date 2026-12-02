@@ -67,6 +67,8 @@
       <li><span aria-hidden="true">3</span> Review</li>
     </ol>
 
+    <div class="exam-workspace" id="workspace" hidden>
+      <div class="exam-workspace-main">
     <form id="setup" class="exam-panel" hidden>
       <fieldset id="settings" class="exam-setup-grid" aria-label="Exam setup">
         <div class="exam-material">
@@ -75,6 +77,7 @@
             <label for="topic">Topic</label>
             <textarea id="topic" rows="3" maxlength="1000" placeholder="e.g. Cell division, focusing on meiosis" aria-describedby="topic-hint"></textarea>
             <p class="muted exam-hint" id="topic-hint">Optional if you attach a PDF.</p>
+            <p class="notice warning" id="reuse-note" hidden></p>
           </div>
           <div class="dropzone exam-drop" id="dropzone">
             <i class="ri-file-pdf-2-line exam-drop-icon" aria-hidden="true"></i>
@@ -100,6 +103,15 @@
           </label>
         </div>
       </fieldset>
+      <section class="exam-generation" id="generation" aria-labelledby="generation-title" hidden>
+        <div class="exam-generation-head">
+          <h3 id="generation-title">Generating your exam</h3>
+          <span id="generation-count"></span>
+        </div>
+        <progress class="exam-bar" id="generation-progress" aria-label="Generation batches completed" max="1" value="0"></progress>
+        <p id="generation-status" role="status"></p>
+        <progress class="exam-bar" id="upload-progress" aria-label="Current PDF upload" hidden></progress>
+      </section>
       <div class="exam-actions exam-panel-actions">
         <button class="button" type="submit" id="generate">Generate exam <i class="ri-arrow-right-line" aria-hidden="true"></i></button>
       </div>
@@ -110,12 +122,13 @@
         <h2 id="exam-title" tabindex="-1"></h2>
         <div class="exam-progress">
           <label for="answer-progress" id="answered-count">0 answered</label>
-          <progress id="answer-progress" max="1" value="0"></progress>
+          <progress class="exam-bar" id="answer-progress" max="1" value="0"></progress>
         </div>
       </div>
       <fieldset id="questions" class="exam-stack" aria-label="Exam questions"></fieldset>
       <div class="exam-actions exam-answer-actions">
         <button class="button" type="submit" id="grade">Check answers <i class="ri-arrow-right-line" aria-hidden="true"></i></button>
+        <button class="button" type="button" id="retake" hidden>Take this exam <i class="ri-arrow-right-line" aria-hidden="true"></i></button>
         <button class="button secondary" type="button" id="edit">Change setup</button>
       </div>
     </form>
@@ -128,10 +141,26 @@
         </div>
         <button class="button secondary" type="button" id="again"><i class="ri-restart-line" aria-hidden="true"></i> Set up another exam</button>
       </div>
+      <section class="exam-overview" aria-labelledby="overview-title">
+        <h3 id="overview-title">Study plan</h3>
+        <p id="overview-status" role="status"></p>
+        <progress class="exam-bar" id="overview-progress" aria-label="Preparing the study plan" hidden></progress>
+        <div id="overview-content" hidden></div>
+        <button class="button secondary small" type="button" id="overview-retry" hidden>Retry study analysis</button>
+      </section>
+      <h3 class="exam-review-label">Question review</h3>
       <ol class="exam-results" id="results" aria-label="Question results"></ol>
     </section>
 
     <p class="notice error exam-message" id="error" role="alert" hidden></p>
+      </div>
+      <aside class="exam-history" aria-labelledby="history-title">
+        <h2 id="history-title" tabindex="-1">Exam history</h2>
+        <p id="history-note" class="muted">Saved in this browser. PDFs are not stored.</p>
+        <ul id="history-list" aria-label="Saved exams"></ul>
+        <p id="history-empty" class="muted">No exams yet.</p>
+      </aside>
+    </div>
     <p class="exam-status muted exam-message" id="status" role="status">Checking your AIVAX sign-in…</p>
     <p class="exam-meter muted" id="meter" hidden></p>
 
