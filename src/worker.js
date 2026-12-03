@@ -251,7 +251,9 @@ async function segment(request, url) {
   const body = await request.json().catch(() => null);
   const markdown = typeof body?.markdown === "string" ? body.markdown.trim() : "";
 
-  if (!markdown) return fail("Send the Markdown to segment in the `markdown` field.", 400);
+  if (!markdown) {
+    return fail("Send the Markdown to segment in the `markdown` field.", 400);
+  }
   if (markdown.length > MAX_MARKDOWN_CHARS) return fail(`The text exceeds ${MAX_MARKDOWN_CHARS.toLocaleString("en-US")} characters.`, 413);
 
   const call = await callAivax(token, "/generations/segment", JSON.stringify({
