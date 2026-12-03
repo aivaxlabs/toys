@@ -1,3 +1,6 @@
+---
+embeddable: false
+---
 # AIVAX Toys agent guide
 
 ## Project overview
