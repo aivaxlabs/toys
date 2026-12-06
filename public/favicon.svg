@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="#000000">
+  <style>
+    @media (prefers-color-scheme: dark) {
+      svg { fill: #fff; }
+      .accent { fill: #e9a1bf; }
+    }
+  </style>
+  <title>AIVAX</title>
+  <path d="M48 92C39 87 14 75 3 88C11 102 38 95 48 92Z" />
+  <path d="M51 85C45 77 28 54 13 59C13 76 41 83 51 85Z" />
+  <path d="M57 81C55 70 50 40 33 37C27 52 49 73 57 81Z" />
+  <path d="M64 79C68 68 77 38 64 27C51 38 60 68 64 79Z" />
+  <path class="accent" fill="#7e1f44" d="M71 81C79 73 101 52 95 37C78 40 73 70 71 81Z" />
+  <path d="M77 85C87 83 115 76 115 59C100 54 83 77 77 85Z" />
+  <path d="M80 92C90 95 117 102 125 88C114 75 89 87 80 92Z" />
+  <circle cx="64" cy="94" r="8" />
+</svg>
